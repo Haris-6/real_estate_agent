@@ -1,0 +1,6 @@
+{
+  "version": "7.10.1",
+  "dialect": "postgresql",
+  "hash": "v1//initial-schema",
+  "name": "init"
+}

@@ -1,0 +1,203 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Raw incoming messages from WhatsApp
+model Message {
+  id                String    @id @default(cuid())
+  createdAt         DateTime  @default(now())
+  messageType       MessageType
+  originalContent   String?   // Raw message content
+  extractedText     String?   // After speech-to-text/OCR
+  senderPhone       String    @db.VarChar(20)
+  senderName        String?   @db.VarChar(255)
+  processingStatus  ProcessingStatus @default(RECEIVED)
+  errorMessage      String?
+
+  // Relations
+  records           Record[]
+
+  @@index([senderPhone])
+  @@index([processingStatus])
+  @@index([createdAt])
+}
+
+enum MessageType {
+  TEXT
+  VOICE
+  IMAGE
+}
+
+enum ProcessingStatus {
+  RECEIVED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+// Processed data awaiting approval
+model Record {
+  id                    String    @id @default(cuid())
+  createdAt             DateTime  @default(now())
+  messageId             String?
+  message               Message?  @relation(fields: [messageId], references: [id])
+
+  // AI extracted data
+  department            Department
+  plotId                String?   @db.VarChar(50)
+  customerId            String?
+  customer              Customer? @relation(fields: [customerId], references: [id])
+  customerName          String?   @db.VarChar(255)
+  phone                 String?   @db.VarChar(20)
+
+  // Amount/Financial
+  amount                Decimal?  @db.Decimal(15, 2)
+  paymentStatus         PaymentStatus?
+
+  // Metadata
+  actionType            String?   @db.VarChar(100)
+  rawExtractedData      Json?
+  confidenceScore       Float?
+  needsClarification    Boolean   @default(false)
+  clarificationQuestion String?
+
+  // Approval
+  approvalStatus        ApprovalStatus @default(PENDING)
+  approvedByUserId      String?
+  approvedAt            DateTime?
+  approvalNotes         String?
+
+  // Sent to department
+  sentToDepartmentAt    DateTime?
+
+  // Relations
+  auditLogs             AuditLog[]
+
+  @@index([department])
+  @@index([approvalStatus])
+  @@index([createdAt])
+}
+
+enum Department {
+  SALES
+  FINANCE
+  RECOVERY
+  CUSTOMER_SERVICE
+  MARKETING
+  FILE_TRANSFER
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  PARTIAL
+  OVERDUE
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Plot information
+model Plot {
+  id              String    @id @default(cuid())
+  plotNumber      String    @unique @db.VarChar(50)
+  block           String?   @db.VarChar(50)
+  size            Int?      // marla
+  price           Decimal?  @db.Decimal(15, 2)
+  status          PlotStatus @default(AVAILABLE)
+  ownerId         String?
+  owner           Customer? @relation(fields: [ownerId], references: [id])
+  bookingDate     DateTime?
+  createdAt       DateTime  @default(now())
+
+  // Relations
+  payments        Payment[]
+
+  @@index([plotNumber])
+  @@index([block])
+  @@index([status])
+}
+
+enum PlotStatus {
+  AVAILABLE
+  BOOKED
+  SOLD
+  HOLD
+}
+
+// Customer data
+model Customer {
+  id          String    @id @default(cuid())
+  name        String    @db.VarChar(255)
+  phone       String    @unique @db.VarChar(20)
+  email       String?   @db.VarChar(255)
+  cnic        String?   @db.VarChar(20)
+  address     String?
+  createdAt   DateTime  @default(now())
+
+  // Relations
+  plots       Plot[]
+  payments    Payment[]
+  records     Record[]
+
+  @@index([phone])
+  @@index([cnic])
+}
+
+// Payment history
+model Payment {
+  id              String    @id @default(cuid())
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id])
+  plotId          String?
+  plot            Plot?     @relation(fields: [plotId], references: [id])
+  amount          Decimal   @db.Decimal(15, 2)
+  paymentDate     DateTime  @default(now())
+  paymentMethod   PaymentMethod
+  status          PaymentStatus @default(PENDING)
+  dueDate         DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([customerId])
+  @@index([plotId])
+  @@index([paymentDate])
+}
+
+enum PaymentMethod {
+  CASH
+  BANK
+  CHEQUE
+}
+
+// Department routing info
+model DepartmentInfo {
+  id                  String    @id @default(cuid())
+  name                String    @unique @db.VarChar(100)
+  email               String?   @db.VarChar(255)
+  routingKeywords     String[]
+  createdAt           DateTime  @default(now())
+}
+
+// Audit logs for tracking changes
+model AuditLog {
+  id          String    @id @default(cuid())
+  recordId    String
+  record      Record    @relation(fields: [recordId], references: [id])
+  userId      String?   @db.VarChar(255)
+  action      String    @db.VarChar(100)
+  changes     Json?
+  createdAt   DateTime  @default(now())
+
+  @@index([recordId])
+  @@index([createdAt])
+}
