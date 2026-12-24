@@ -1,32 +1,32 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+
+@theme {
+  --color-blue-500: #2563ce;
+  --color-blue-600: #1d4eb0;
+  --color-blue-700: #183e90;
+  --color-yellow-500: #976000;
+  --color-yellow-600: #855100;
+  --color-green-500: #13784c;
+  --color-green-600: #10643f;
+  --color-red-500: #c42c39;
+  --color-red-600: #ad1e2c;
+  --color-red-700: #941827;
+  --color-gray-500: #586578;
 }
 
-html {
-  scroll-behavior: smooth;
-}
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
 
-body {
-  background-color: #f9fafb;
-  color: #1f2937;
-  font-family: system-ui, -apple-system, sans-serif;
-}
+  body {
+    background-color: #f9fafb;
+    color: #1f2937;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-button {
-  cursor: pointer;
-}
-
-input, textarea, select {
-  font-family: inherit;
+  button {
+    cursor: pointer;
+  }
 }

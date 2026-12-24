@@ -24,6 +24,42 @@ export function VoiceRecorder() {
   const streamRef = useRef<MediaStream | null>(null);
   const durationIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
+  const [audio, setAudio] = useState<File | null>(null);
+  const sendAudio = useCallback(async (file: File) => {
+    setState(prev => ({ ...prev, loading: true, status: null, transcribedText: "" }));
+
+    try {
+      const response = await apiClient.sendVoiceMessage(file);
+
+      if (response.error) {
+        setState(prev => ({
+          ...prev,
+          status: { type: 'error', message: response.error },
+          loading: false,
+        }));
+        return;
+      }
+
+      setAudio(null);
+      setState(prev => ({
+        ...prev,
+        transcribedText: response.transcript || response.transcribed_text || '',
+        status: {
+          type: 'success',
+          message: 'Voice transcribed successfully',
+        },
+        loading: false,
+      }));
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to transcribe';
+      setState(prev => ({
+        ...prev,
+        status: { type: 'error', message: errorMessage },
+        loading: false,
+      }));
+    }
+  }, []);
+
   const startRecording = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -54,37 +90,7 @@ export function VoiceRecorder() {
         const audioBlob = new Blob(chunksRef.current, { type: 'audio/webm' });
         const file = new File([audioBlob], 'recording.webm', { type: 'audio/webm' });
 
-        setState(prev => ({ ...prev, loading: true }));
-
-        try {
-          const response = await apiClient.sendVoiceMessage(file);
-
-          if (response.error) {
-            setState(prev => ({
-              ...prev,
-              status: { type: 'error', message: response.error },
-              loading: false,
-            }));
-            return;
-          }
-
-          setState(prev => ({
-            ...prev,
-            transcribedText: response.transcribed_text || '',
-            status: {
-              type: 'success',
-              message: 'Voice transcribed successfully',
-            },
-            loading: false,
-          }));
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : 'Failed to transcribe';
-          setState(prev => ({
-            ...prev,
-            status: { type: 'error', message: errorMessage },
-            loading: false,
-          }));
-        }
+        await sendAudio(file);
       };
 
       mediaRecorder.start();
@@ -103,7 +109,7 @@ export function VoiceRecorder() {
         status: { type: 'error', message: errorMessage },
       }));
     }
-  }, []);
+  }, [sendAudio]);
 
   const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && state.recording) {
@@ -140,7 +146,7 @@ export function VoiceRecorder() {
       <div className="flex gap-2 mb-4">
         <button
           onClick={startRecording}
-          disabled={state.recording || state.loading}
+          disabled={isDisabled || !!audio}
           className="flex-1 bg-red-500 text-white py-2 rounded-md hover:bg-red-600 disabled:bg-gray-400 transition-colors"
           aria-label="Start recording"
         >
@@ -154,6 +160,34 @@ export function VoiceRecorder() {
         >
           Stop
         </button>
+      </div>
+
+      <div className="mb-4 border-t border-gray-200 pt-4">
+        <label className="block text-sm font-medium">
+          Choose audio from your device
+          <input type="file" accept=".mp3,.wav,.m4a,.ogg,.webm,.flac" disabled={isDisabled}
+            className="mt-2 block w-full text-sm file:mr-3 file:rounded-md file:bg-blue-50 file:px-3 file:py-2 file:text-blue-800"
+            onChange={event => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              event.target.value = '';
+              const valid = /\.(mp3|wav|m4a|ogg|webm|flac)$/i.test(file.name) && file.size > 0 && file.size <= 25 * 1024 * 1024;
+              setAudio(valid ? file : null);
+              setState(prev => ({ ...prev, transcribedText: '', status: valid ? null :
+                { type: 'error', message: 'Choose a supported, nonempty audio file up to 25 MB.' } }));
+            }} />
+        </label>
+        <p className="mt-2 text-xs text-gray-600">MP3, WAV, M4A, OGG, WebM or FLAC ? Max 25 MB</p>
+        {audio && <>
+          <p className="my-3 break-all text-sm">{audio.name}</p>
+          <div className="flex gap-2">
+            <button disabled={isDisabled} onClick={() => sendAudio(audio)}
+              className="flex-1 rounded-md bg-blue-500 py-2 text-white hover:bg-blue-600 disabled:bg-gray-400">
+              {state.loading ? 'Sending...' : 'Send Audio'}
+            </button>
+            <button disabled={isDisabled} onClick={() => setAudio(null)} className="rounded-md bg-gray-100 px-3">Remove</button>
+          </div>
+        </>}
       </div>
 
       {state.transcribedText && (

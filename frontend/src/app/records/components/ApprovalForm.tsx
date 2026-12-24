@@ -7,6 +7,7 @@ interface ApprovalFormProps {
   onApprove: (notes: string) => Promise<void>;
   onReject: (reason: string) => Promise<void>;
   submitting?: boolean;
+  compact?: boolean;
 }
 
 /**
@@ -20,6 +21,7 @@ export function ApprovalForm({
   onApprove,
   onReject,
   submitting = false,
+  compact = false,
 }: ApprovalFormProps) {
   const [mode, setMode] = useState<'view' | 'approve' | 'reject'>('view');
   const [notes, setNotes] = useState('');
@@ -36,6 +38,17 @@ export function ApprovalForm({
     setReason('');
     setMode('view');
   }, [reason, onReject]);
+
+  if (compact && mode === 'view') {
+    return (
+      <div className="flex gap-2">
+        <button disabled={submitting} onClick={() => setMode('approve')}
+          className="rounded-md bg-green-500 hover:bg-green-600 px-3 py-2 text-white disabled:opacity-50">Approve</button>
+        <button disabled={submitting} onClick={() => setMode('reject')}
+          className="rounded-md bg-red-500 hover:bg-red-600 px-3 py-2 text-white disabled:opacity-50">Reject</button>
+      </div>
+    );
+  }
 
   if (mode === 'view') {
     return (

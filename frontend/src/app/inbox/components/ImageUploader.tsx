@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { apiClient } from '@/lib/api';
 import { ImageUploaderState } from '@/lib/types';
 
@@ -37,65 +37,43 @@ export function ImageUploader() {
     []
   );
 
-  const handleFileSelect = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
+  const [image, setImage] = useState<File | null>(null);
+  const preview = state.preview;
+  useEffect(() => {
+    return () => { if (preview) URL.revokeObjectURL(preview); };
+  }, [preview]);
 
-      const validation = validateFile(file);
-      if (!validation.valid) {
-        setState(prev => ({
-          ...prev,
-          status: { type: 'error', message: validation.error || 'Invalid file' },
-        }));
-        return;
-      }
+  const selectImage = (file?: File) => {
+    if (!file || state.loading) return;
+    const validation = validateFile(file);
+    setImage(validation.valid ? file : null);
+    setState({
+      loading: false, extractedText: '', fileName: file.name,
+      preview: validation.valid ? URL.createObjectURL(file) : null,
+      status: validation.valid ? null : { type: 'error', message: validation.error || 'Invalid image' },
+    });
+  };
 
-      // Create preview
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setState(prev => ({
-          ...prev,
-          preview: event.target?.result as string,
-          fileName: file.name,
-        }));
-      };
-      reader.readAsDataURL(file);
-
-      setState(prev => ({ ...prev, loading: true }));
-
-      try {
-        const response = await apiClient.sendImageMessage(file);
-
-        if (response.error) {
-          setState(prev => ({
-            ...prev,
-            status: { type: 'error', message: response.error },
-            loading: false,
-          }));
-          return;
-        }
-
-        setState(prev => ({
-          ...prev,
-          extractedText: response.extracted_text || '',
-          status: {
-            type: 'success',
-            message: 'Text extracted successfully',
-          },
-          loading: false,
-        }));
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Failed to extract text';
-        setState(prev => ({
-          ...prev,
-          status: { type: 'error', message: errorMessage },
-          loading: false,
-        }));
-      }
-    },
-    [validateFile]
-  );
+  const sendImage = async () => {
+    if (!image || state.loading) return;
+    setState(prev => ({ ...prev, loading: true, status: null }));
+    try {
+      const response = await apiClient.sendImageMessage(image);
+      if (response.error && !response.messageId) throw new Error(response.error);
+      setImage(null);
+      setState(prev => ({
+        ...prev, loading: false,
+        extractedText: response.extractedText || response.extracted_text || '',
+        status: response.error
+          ? { type: 'error', message: 'Image saved, but automatic processing failed.' }
+          : { type: 'success', message: 'Image sent successfully.' },
+      }));
+    } catch (error) {
+      setState(prev => ({ ...prev, loading: false,
+        status: { type: 'error', message: error instanceof Error ? error.message : 'Unable to send image.' },
+      }));
+    }
+  };
 
   const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -106,25 +84,6 @@ export function ImageUploader() {
     e.currentTarget.classList.remove('border-blue-500', 'bg-blue-50');
   }, []);
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent<HTMLDivElement>) => {
-      e.preventDefault();
-      e.currentTarget.classList.remove('border-blue-500', 'bg-blue-50');
-
-      const files = e.dataTransfer.files;
-      if (files.length > 0) {
-        const file = files[0];
-        const dataTransfer = new DataTransfer();
-        dataTransfer.items.add(file);
-        const mockEvent = {
-          target: { files: dataTransfer.files },
-        } as unknown as React.ChangeEvent<HTMLInputElement>;
-        handleFileSelect(mockEvent);
-      }
-    },
-    [handleFileSelect]
-  );
-
   return (
     <div className="max-w-md mx-auto p-6 bg-white rounded-lg shadow">
       <h2 className="text-xl font-bold mb-4">Upload Image</h2>
@@ -133,7 +92,17 @@ export function ImageUploader() {
         onClick={() => fileInputRef.current?.click()}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
+        onDrop={event => {
+          handleDragLeave(event);
+          event.preventDefault();
+          selectImage(event.dataTransfer.files[0]);
+        }}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
         className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-blue-500 transition duration-200"
         role="button"
         tabIndex={0}
@@ -142,7 +111,10 @@ export function ImageUploader() {
           ref={fileInputRef}
           type="file"
           accept={ALLOWED_MIME_TYPES.join(',')}
-          onChange={handleFileSelect}
+          onChange={event => {
+            selectImage(event.target.files?.[0]);
+            event.target.value = '';
+          }}
           disabled={state.loading}
           className="hidden"
           aria-label="Upload image"
@@ -157,10 +129,15 @@ export function ImageUploader() {
           <img
             src={state.preview}
             alt="Preview"
-            className="w-full h-40 object-cover rounded-md border border-gray-200"
+            className="w-full h-40 object-contain rounded-md border border-gray-200"
           />
         </div>
       )}
+
+      <button type="button" disabled={!image || state.loading} onClick={sendImage}
+        className="mt-4 w-full rounded-md bg-blue-500 py-2 text-white hover:bg-blue-600 disabled:bg-gray-400">
+        {state.loading ? 'Sending...' : 'Send Image'}
+      </button>
 
       {state.extractedText && (
         <div className="mt-4 p-3 bg-blue-50 rounded-md border border-blue-200">

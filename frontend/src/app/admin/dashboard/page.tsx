@@ -1,22 +1,65 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
+import { ApprovalForm } from '../../records/components/ApprovalForm';
 
 interface Record {
   id: string;
   department: string;
   customerName?: string;
   phone?: string;
-  amount?: string;
+  amount?: number;
+  plotId?: string;
+  customerId?: string;
+  actionType?: string;
+  confidenceScore?: number;
+  needsClarification?: boolean;
+  clarificationQuestion?: string;
+  approvedByUserId?: string;
+  approvedAt?: string;
+  approvalNotes?: string;
+  sentToDepartmentAt?: string;
+  rawExtractedData?: object;
   approvalStatus: string;
   createdAt: string;
 }
 
 export default function AdminDashboard() {
   const [records, setRecords] = useState<Record[]>([]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = records.find(row => row.id === selectedId);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<{ id: string } | null>(null);
+
+  const [saving, setSaving] = useState(false);
+  const [failedId, setFailedId] = useState<string | null>(null);
+
+  async function decide(id: string, action: 'approve' | 'reject', notes: string) {
+    if (saving) return;
+    setSaving(true);
+    setFailedId(null);
+    try {
+      const token = localStorage.getItem('token');
+      if (!token || !user?.id) throw new Error('Missing session');
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const response = await fetch(`${apiUrl}/api/records/${encodeURIComponent(id)}/${action}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvedByUserId: user.id, approvalNotes: notes.trim() }),
+      });
+      if (!response.ok) throw new Error('Decision failed');
+      const updated = await response.json();
+      const status = action === 'approve' ? 'APPROVED' : 'REJECTED';
+      if (updated.id !== id || updated.approvalStatus !== status) throw new Error('Unexpected record');
+      setRecords(rows => rows.map(row => row.id === id ? { ...row, ...updated, approvalStatus: status } : row));
+    } catch {
+      setFailedId(id);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     const userStr = localStorage.getItem('user');
@@ -30,18 +73,21 @@ export default function AdminDashboard() {
   const fetchRecords = async () => {
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/records`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-      });
-
-      if (response.ok) {
+      const rows = new Map<string, Record>();
+      const headers = { Authorization: `Bearer ${localStorage.getItem('token')}` };
+      let offset = 0;
+      while (true) {
+        const response = await fetch(`${apiUrl}/api/records?limit=100&offset=${offset}`, { headers });
+        if (!response.ok) throw new Error('Records request failed');
         const data = await response.json();
-        setRecords(data);
+        if (!Array.isArray(data?.records)) throw new Error('Invalid records response');
+        for (const row of data.records) rows.set(row.id, row);
+        offset += data.records.length;
+        if (!data.records.length || offset >= data.total || data.total == null) break;
       }
-    } catch (error) {
-      console.error('Failed to fetch records:', error);
+      setRecords(Array.from(rows.values()));
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -59,6 +105,10 @@ export default function AdminDashboard() {
         return 'bg-gray-100 text-gray-800';
     }
   };
+
+  if (loadFailed) {
+    return <p role="alert" className="p-6 text-red-700">Unable to load records. Please refresh or sign in again.</p>;
+  }
 
   if (loading) {
     return (
@@ -112,8 +162,9 @@ export default function AdminDashboard() {
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
+                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-800">Record #</th>
                   <th className="px-6 py-3 text-left text-sm font-semibold text-gray-800">Customer</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-800">Phone</th>
+                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-800">Phone number</th>
                   <th className="px-6 py-3 text-left text-sm font-semibold text-gray-800">Amount</th>
                   <th className="px-6 py-3 text-left text-sm font-semibold text-gray-800">Status</th>
                   <th className="px-6 py-3 text-left text-sm font-semibold text-gray-800">Date</th>
@@ -121,8 +172,9 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {records.map((record) => (
+                {records.map((record, index) => (
                   <tr key={record.id} className="border-b border-gray-200 hover:bg-gray-50">
+                    <td className="px-6 py-4 text-sm text-gray-900">{index + 1}</td>
                     <td className="px-6 py-4 text-sm text-gray-900">{record.customerName || '-'}</td>
                     <td className="px-6 py-4 text-sm text-gray-900">{record.phone || '-'}</td>
                     <td className="px-6 py-4 text-sm text-gray-900">{record.amount || '-'}</td>
@@ -135,13 +187,24 @@ export default function AdminDashboard() {
                       {new Date(record.createdAt).toLocaleDateString()}
                     </td>
                     <td className="px-6 py-4 text-sm">
+                      <button type="button" aria-haspopup="dialog"
+                        className="rounded-md bg-blue-50 px-3 py-2 font-medium text-blue-800 hover:bg-blue-100 mb-1"
+                        onClick={() => {
+                          setSelectedId(record.id);
+                          dialog.current?.showModal();
+                        }}>
+                        Review
+                      </button>
                       {record.approvalStatus === 'PENDING' && (
-                        <Link
-                          href={`/admin/records/${record.id}`}
-                          className="text-blue-600 hover:text-blue-800 font-medium"
-                        >
-                          Review
-                        </Link>
+                        <div>
+                          <ApprovalForm compact recordId={record.id} submitting={saving}
+                            onApprove={notes => decide(record.id, 'approve', notes)}
+                            onReject={reason => decide(record.id, 'reject', reason)}
+                          />
+                          {failedId === record.id && (
+                            <p role="alert" className="mt-2 text-red-700">Could not confirm the update. Refresh to check the status.</p>
+                          )}
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -151,6 +214,54 @@ export default function AdminDashboard() {
           </div>
         )}
       </div>
+      <dialog ref={dialog} aria-labelledby="review-title" onClose={() => setSelectedId(null)}
+        className="m-auto max-h-[85dvh] w-[94vw] max-w-2xl rounded-2xl bg-white text-gray-900 shadow-xl backdrop:bg-slate-950/50">
+        <header className="sticky top-0 flex items-center justify-between gap-3 border-b border-gray-200 bg-white p-5">
+          <h2 id="review-title" className="text-xl font-bold">Record review</h2>
+          <button type="button" className="rounded-lg bg-gray-100 px-4 py-2 hover:bg-gray-200"
+            onClick={() => dialog.current?.close()}>Close</button>
+        </header>
+        {selected && (
+          <div className="space-y-5 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="break-all text-lg font-semibold">{selected.customerName || 'Unnamed customer'}</h3>
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusColor(selected.approvalStatus)}`}>
+                {selected.approvalStatus}
+              </span>
+            </div>
+            <dl className="grid gap-4 rounded-xl bg-gray-50 p-4 sm:grid-cols-2">
+              {[
+                ['Phone number', selected.phone],
+                ['Amount', selected.amount?.toLocaleString()],
+                ['Department', selected.department],
+                ['Action', selected.actionType],
+                ['Plot ID', selected.plotId],
+                ['Customer ID', selected.customerId],
+                ['Record ID', selected.id],
+                ['Created', new Date(selected.createdAt).toLocaleString()],
+                ['Confidence score', selected.confidenceScore],
+                ['Needs clarification', selected.needsClarification == null ? null : selected.needsClarification ? 'Yes' : 'No'],
+                ['Clarification question', selected.clarificationQuestion],
+                ['Reviewer ID', selected.approvedByUserId],
+                ['Decision date', selected.approvedAt && new Date(selected.approvedAt).toLocaleString()],
+                ['Review notes', selected.approvalNotes],
+                ['Sent to department', selected.sentToDepartmentAt && new Date(selected.sentToDepartmentAt).toLocaleString()],
+              ].map(([label, value]) => value != null && value !== '' && (
+                <div key={label} className="min-w-0">
+                  <dt className="text-sm text-gray-600">{label}</dt>
+                  <dd className="whitespace-pre-wrap break-words font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {selected.rawExtractedData && (
+              <details key={selected.id}>
+                <summary className="cursor-pointer font-medium text-blue-800">All extracted fields</summary>
+                <pre className="mt-3 whitespace-pre-wrap break-all rounded-lg bg-gray-50 p-4 text-sm">{JSON.stringify(selected.rawExtractedData, null, 2)}</pre>
+              </details>
+            )}
+          </div>
+        )}
+      </dialog>
     </div>
   );
 }

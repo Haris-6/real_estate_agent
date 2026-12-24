@@ -60,7 +60,7 @@ export function MessageForm({ onSuccess }: MessageFormProps = {}) {
         if (response.error) {
           setState(prev => ({
             ...prev,
-            status: { type: 'error', message: response.error },
+            status: { type: 'error', message: response.messageId ? 'Message saved, but automatic processing failed. Please do not resend.' : response.error },
             loading: false,
           }));
           return;
@@ -73,7 +73,7 @@ export function MessageForm({ onSuccess }: MessageFormProps = {}) {
           senderName: '',
           status: {
             type: 'success',
-            message: `Message sent successfully (ID: ${response.message_id})`,
+            message: `Message sent successfully (ID: ${response.messageId})`,
           },
           loading: false,
         }));
