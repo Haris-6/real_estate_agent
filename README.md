@@ -50,6 +50,39 @@ docker run -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16-alpine
 
 ---
 
+## 🔐 Authentication
+
+### Login Page → `http://localhost:3000/login`
+**Purpose:** Staff login for dashboard access
+
+**Test Credentials (6 Departments):**
+
+| Department | Username | Password |
+|-----------|----------|----------|
+| Sales | `sales` | `password` |
+| Finance | `finance` | `password` |
+| Recovery | `recovery` | `password` |
+| Customer Service | `service` | `password` |
+| Marketing | `marketing` | `password` |
+| File Transfer & Possession | `filetransfer` | `password` |
+
+**Features:**
+- ✅ JWT token-based authentication
+- ✅ Secure password hashing (bcrypt)
+- ✅ 24-hour token expiration
+- ✅ Automatic logout when token expires
+- ✅ Token stored in browser localStorage
+- ✅ Protected dashboard routes
+
+**How to test:**
+1. Go to: http://localhost:3000/login
+2. Enter username: `sales` and password: `password`
+3. Click Login
+4. Should redirect to admin dashboard
+5. Click Logout to clear session
+
+---
+
 ## 📱 Frontend - Where to Go and What to Do
 
 ### 1. **Home Page** → `http://localhost:3000`
@@ -112,6 +145,11 @@ User submits message
 
 ## 🔌 API Endpoints
 
+### Authentication
+- **POST** `/api/auth/login` - Login and get JWT token
+- **POST** `/api/auth/validate` - Validate JWT token
+- **POST** `/api/auth/seed` - Create test users (development only)
+
 ### Message Submission
 - **POST** `/api/inbox/text` - Submit text message
 - **POST** `/api/inbox/voice` - Submit voice message  
@@ -160,6 +198,54 @@ Messages are automatically routed to:
 
 ## 🧪 Testing
 
+### Test Authentication (Login Flow)
+
+**On Live Frontend:**
+1. Go to: https://real-estate-agent-nddi7papd-lastk6330-8749.vercel.app/login
+2. Login with: `sales` / `password`
+3. Should redirect to dashboard
+4. Try other departments with their credentials
+5. Click Logout to test logout
+
+**Using cURL (Backend API):**
+
+**Login:**
+```bash
+curl -X POST http://localhost:3001/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"sales","password":"password"}'
+```
+
+**Expected response:**
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "cmy1dl4sb0000msvck0dkiyjz",
+    "username": "sales",
+    "department": "SALES"
+  }
+}
+```
+
+**Validate Token:**
+```bash
+curl -X POST http://localhost:3001/api/auth/validate \
+  -H "Content-Type: application/json" \
+  -d '{"token":"YOUR_JWT_TOKEN_HERE"}'
+```
+
+**Test Invalid Credentials:**
+```bash
+curl -X POST http://localhost:3001/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"sales","password":"wrongpassword"}'
+```
+
+Should return: `{"message":"Invalid credentials","error":"Unauthorized","statusCode":401}`
+
+---
+
 ### Run Integration Tests
 ```bash
 cd backend
@@ -178,7 +264,7 @@ npm run test:e2e
 2. Enter: Name: "John", Phone: "+923001234567", Message: "I want to buy a property"
 3. Click Send
 4. See response with record ID and department
-5. Go to http://localhost:3000/admin/dashboard
+5. Go to http://localhost:3000/admin/dashboard (requires login first)
 6. Find the record and click "Approve"
 7. Record status changes to APPROVED
 
@@ -284,6 +370,12 @@ docker-compose up
 ✅ Docker containerization
 ✅ Error handling and validation
 ✅ Concurrent message processing
+✅ **Authentication System (NEW)**
+   - JWT token-based login
+   - Bcrypt password hashing
+   - Protected dashboard routes
+   - 6 department test accounts
+   - Token validation endpoints
 
 ---
 

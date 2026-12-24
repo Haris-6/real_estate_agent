@@ -201,3 +201,15 @@ model AuditLog {
   @@index([recordId])
   @@index([createdAt])
 }
+
+// User authentication & roles
+model User {
+  id          String    @id @default(cuid())
+  username    String    @unique @db.VarChar(100)
+  password    String    @db.VarChar(255)
+  department  Department
+  createdAt   DateTime  @default(now())
+
+  @@index([username])
+  @@index([department])
+}

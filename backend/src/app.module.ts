@@ -8,6 +8,7 @@ import { AgentModule } from './agent/agent.module.js';
 import { RecordModule } from './record/record.module.js';
 import { VoiceModule } from './voice/voice.module.js';
 import { ImageModule } from './image/image.module.js';
+import { AuthModule } from './auth/auth.module.js';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { ImageModule } from './image/image.module.js';
     RecordModule,
     VoiceModule,
     ImageModule,
+    AuthModule,
   ],
 })
 export class AppModule {}
